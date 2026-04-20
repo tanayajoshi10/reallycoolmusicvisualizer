@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Psychedelic Music Visualizer</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      font-family: 'Courier New', Courier, monospace;
+      color: #fff;
+    }
+
+    canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    .ui {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .btn {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: rgba(255,255,255,0.75);
+      padding: 8px 20px;
+      border-radius: 30px;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+      user-select: none;
+    }
+    .btn:hover {
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+    }
+    .btn.active {
+      background: rgba(255,255,255,0.18);
+      border-color: rgba(255,255,255,0.5);
+      color: #fff;
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .slider-wrap span {
+      color: rgba(255,255,255,0.35);
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 90px;
+      height: 3px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      cursor: pointer;
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      cursor: pointer;
+      border: none;
+    }
+
+    .status {
+      position: fixed;
+      top: 20px;
+      left: 24px;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.3);
+    }
+
+    .mode-label {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.3);
+    }
+
+    .title {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 1s;
+    }
+    .title h1 {
+      font-size: clamp(22px, 4vw, 42px);
+      font-weight: 400;
+      letter-spacing: 8px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.12);
+      white-space: nowrap;
+    }
+    .title p {
+      margin-top: 8px;
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: rgba(255,255,255,0.08);
+    }
+    .title.hidden { opacity: 0; }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 20px;
+      padding: 8px 20px;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(255,255,255,0.6);
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.4s;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="title" id="title">
+  <h1>Psychedelic Visualizer</h1>
+  <p>Click mic or demo to begin</p>
+</div>
+
+<div class="status" id="status">IDLE</div>
+<div class="mode-label" id="mode-label">BARS</div>
+<div class="toast" id="toast"></div>
+
+<div class="ui">
+  <button class="btn" id="mic-btn" onclick="toggleMic()">MIC ON</button>
+  <button class="btn active" id="demo-btn" onclick="toggleDemo()">DEMO</button>
+  <button class="btn active" id="bars-btn" onclick="setMode('bars')">BARS</button>
+  <button class="btn" id="wave-btn" onclick="setMode('wave')">WAVE</button>
+  <button class="btn" id="circle-btn" onclick="setMode('radial')">RADIAL</button>
+  <div class="slider-wrap">
+    <span>Chaos</span>
+    <input type="range" id="chaos" min="0" max="100" value="50" step="1" />
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  let W, H;
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  let mode = 'bars';
+  let demoActive = true;
+  let micActive = false;
+  let analyser = null;
+  let dataArr = null;
+  let waveArr = null;
+  let audioCtx = null;
+  let hue = 0;
+  let t = 0;
+  let titleHidden = false;
+
+  function showToast(msg, duration = 2500) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), duration);
+  }
+
+  function hideTitle() {
+    if (!titleHidden) {
+      document.getElementById('title').classList.add('hidden');
+      titleHidden = true;
+    }
+  }
+
+  function setMode(m) {
+    mode = m;
+    document.getElementById('mode-label').textContent = m.toUpperCase();
+    ['bars', 'wave', 'radial'].forEach(x => {
+      const btn = document.getElementById(x === 'radial' ? 'circle-btn' : x + '-btn');
+      if (btn) btn.classList.toggle('active', x === m);
+    });
+  }
+
+  function toggleDemo() {
+    demoActive = !demoActive;
+    document.getElementById('demo-btn').classList.toggle('active', demoActive);
+    document.getElementById('status').textContent = demoActive ? 'DEMO' : (micActive ? 'MIC LIVE' : 'IDLE');
+    if (demoActive) hideTitle();
+  }
+
+  async function toggleMic() {
+    if (micActive) {
+      micActive = false;
+      if (audioCtx) { audioCtx.close(); audioCtx = null; analyser = null; }
+      document.getElementById('mic-btn').textContent = 'MIC ON';
+      document.getElementById('mic-btn').classList.remove('active');
+      document.getElementById('status').textContent = demoActive ? 'DEMO' : 'IDLE';
+      return;
+    }
+    try {
+      document.getElementById('status').textContent = 'REQUESTING...';
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.82;
+      src.connect(analyser);
+      dataArr = new Uint8Array(analyser.frequencyBinCount);
+      waveArr = new Uint8Array(analyser.fftSize);
+      micActive = true;
+      demoActive = false;
+      document.getElementById('demo-btn').classList.remove('active');
+      document.getElementById('mic-btn').textContent = 'MIC OFF';
+      document.getElementById('mic-btn').classList.add('active');
+      document.getElementById('status').textContent = 'MIC LIVE';
+      showToast('Microphone active — play some music!');
+      hideTitle();
+    } catch (e) {
+      document.getElementById('status').textContent = demoActive ? 'DEMO' : 'IDLE';
+      showToast('Microphone access denied');
+    }
+  }
+
+  function getDemoFreq(len) {
+    const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      const x = i / len;
+      const bass = Math.exp(-x * 8) * 220 * (0.7 + 0.3 * Math.sin(t * 1.3));
+      const mid = Math.exp(-(x - 0.3) * (x - 0.3) * 80) * 160 * (0.6 + 0.4 * Math.sin(t * 2.1 + 1));
+      const hi = Math.exp(-(x - 0.7) * (x - 0.7) * 200) * 80 * (0.5 + 0.5 * Math.sin(t * 3.7 + 2));
+      const noise = (Math.random() - 0.5) * 18;
+      arr[i] = Math.min(255, Math.max(0, bass + mid + hi + noise));
+    }
+    return arr;
+  }
+
+  function getDemoWave(len) {
+    const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      const x = i / len;
+      const v = 128
+        + 60 * Math.sin(t * 4 + x * 12)
+        + 30 * Math.sin(t * 7 + x * 25)
+        + 15 * Math.sin(t * 13 + x * 50)
+        + 8 * (Math.random() - 0.5);
+      arr[i] = Math.min(255, Math.max(0, v));
+    }
+    return arr;
+  }
+
+  function pc(h, s, l, a) {
+    return `hsla(${h % 360},${s}%,${l}%,${a})`;
+  }
+
+  function drawBars(freq) {
+    const chaos = document.getElementById('chaos').value / 100;
+    const bars = Math.min(freq.length, 140);
+    const bw = W / bars;
+
+    ctx.fillStyle = `rgba(0,0,0,${0.3 - chaos * 0.22})`;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < bars; i++) {
+      const v = freq[Math.floor(i * freq.length / bars)] / 255;
+      const bh = v * H * 0.88;
+      const x = i * bw;
+      const hh = (hue + i * 3.2 + t * 30) % 360;
+      const sat = 80 + chaos * 20;
+      const lit = 50 + v * 20;
+
+      const grad = ctx.createLinearGradient(0, H, 0, H - bh);
+      grad.addColorStop(0, pc(hh, sat, lit, 0.9));
+      grad.addColorStop(0.5, pc((hh + 60) % 360, sat, lit + 15, 0.85));
+      grad.addColorStop(1, pc((hh + 120) % 360, 100, 80, 0.7));
+
+      ctx.fillStyle = grad;
+      const rx = chaos * 4;
+      const y = H - bh;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x + 1, y, bw - 2, bh, [rx, rx, 0, 0]);
+      } else {
+        ctx.rect(x + 1, y, bw - 2, bh);
+      }
+      ctx.fill();
+
+      if (chaos > 0.35 && v > 0.5) {
+        ctx.shadowColor = pc(hh, 100, 70, 0.8);
+        ctx.shadowBlur = chaos * 32 * v;
+        ctx.fillStyle = pc((hh + 180) % 360, 100, 70, 0.28 * v);
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(x + 1, y, bw - 2, bh, [rx, rx, 0, 0]);
+        } else {
+          ctx.rect(x + 1, y, bw - 2, bh);
+        }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    ctx.fillStyle = pc((hue + 200) % 360, 80, 60, 0.1);
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawWave(wave) {
+    const chaos = document.getElementById('chaos').value / 100;
+
+    ctx.fillStyle = `rgba(0,0,0,${0.25 - chaos * 0.18})`;
+    ctx.fillRect(0, 0, W, H);
+
+    const layers = Math.floor(1 + chaos * 4);
+    for (let l = 0; l < layers; l++) {
+      const hh = (hue + l * 80 + t * 20) % 360;
+      const yoff = (l - layers / 2) * chaos * 22;
+      ctx.beginPath();
+      for (let i = 0; i < wave.length; i++) {
+        const x = (i / wave.length) * W;
+        const v = (wave[i] / 128 - 1);
+        const y = H / 2 + v * H * 0.4 + yoff + Math.sin(i * 0.05 + t * 2 + l) * chaos * 18;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = pc(hh, 90, 60 + l * 10, 0.7 / (l + 0.5));
+      ctx.lineWidth = (3 - l * 0.4) * (1 + chaos * 0.5);
+      ctx.shadowColor = pc(hh, 100, 70, 0.5);
+      ctx.shadowBlur = chaos * 22;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.fillStyle = pc((hue + 180) % 360, 70, 50, 0.07);
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawRadial(freq) {
+    const chaos = document.getElementById('chaos').value / 100;
+    const cx = W / 2, cy = H / 2;
+    const baseR = Math.min(W, H) * 0.18;
+
+    ctx.fillStyle = `rgba(0,0,0,${0.28 - chaos * 0.2})`;
+    ctx.fillRect(0, 0, W, H);
+
+    const bars = Math.min(freq.length, 200);
+    for (let i = 0; i < bars; i++) {
+      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+      const v = freq[Math.floor(i * freq.length / bars)] / 255;
+      const len = baseR * 0.3 + v * Math.min(W, H) * 0.36;
+      const hh = (hue + i * 2 + t * 25) % 360;
+      const x1 = cx + Math.cos(angle) * (baseR - 10);
+      const y1 = cy + Math.sin(angle) * (baseR - 10);
+      const x2 = cx + Math.cos(angle) * (baseR + len);
+      const y2 = cy + Math.sin(angle) * (baseR + len);
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = pc(hh, 95, 60 + v * 25, 0.85);
+      ctx.lineWidth = 1.5 + v * chaos * 3;
+      if (chaos > 0.3 && v > 0.45) {
+        ctx.shadowColor = pc((hh + 90) % 360, 100, 70, 0.6);
+        ctx.shadowBlur = chaos * 28 * v;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR);
+    grad.addColorStop(0, pc((hue + 120) % 360, 80, 60, 0.4));
+    grad.addColorStop(1, pc(hue, 80, 40, 0));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (chaos > 0.5) {
+      ctx.fillStyle = pc((hue + 200) % 360, 90, 50, 0.1);
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function loop() {
+    requestAnimationFrame(loop);
+    t += 0.016;
+    hue = (hue + 0.4) % 360;
+
+    let freq, wave;
+    if (micActive && analyser) {
+      analyser.getByteFrequencyData(dataArr);
+      analyser.getByteTimeDomainData(waveArr);
+      freq = dataArr;
+      wave = waveArr;
+    } else if (demoActive) {
+      freq = getDemoFreq(512);
+      wave = getDemoWave(1024);
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.04)';
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+
+    if (mode === 'bars') drawBars(freq);
+    else if (mode === 'wave') drawWave(wave);
+    else drawRadial(freq);
+  }
+
+  document.getElementById('status').textContent = 'DEMO';
+  hideTitle();
+  loop();
+</script>
+</body>
+</html>
